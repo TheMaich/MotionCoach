@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion Coach: exercise coaching with your webcam</title>
+<meta name="description" content="A free Windows app that watches you train through your webcam: it counts reps, checks your form, guides yoga and stretching, and checks your posture. Everything stays on your PC.">
+<link rel="icon" href="img/icon.png">
+<style>
+  :root {
+    --bg: #1a1d26; --panel: #232733; --surface: #2c313d; --line: #4b5263;
+    --muted: #9aa3b5; --soft: #d3d8e3; --text: #f1f3f8;
+    --accent: #5cc4e4; --ok: #9bd36a; --warn: #eda84e; --info: #a9a2ea; --ink: #10131a;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 17px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  a { color: var(--accent); }
+  img { max-width: 100%; display: block; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header.top { display: flex; align-items: center; gap: 12px; padding: 20px 0; }
+  header.top img { width: 36px; height: 36px; border-radius: 8px; }
+  header.top b { font-size: 18px; }
+  header.top nav { margin-left: auto; display: flex; gap: 24px; font-size: 15px; }
+  header.top nav a { color: var(--soft); text-decoration: none; }
+  header.top nav a:hover { color: var(--text); }
+  .hero { display: grid; grid-template-columns: 1fr; gap: 36px; padding: 48px 0 24px; }
+  .hero h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -0.5px; }
+  .hero p.lead { font-size: 20px; color: var(--soft); max-width: 720px; margin: 0 0 28px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; }
+  .btn.primary { background: var(--accent); color: var(--ink); }
+  .btn.primary:hover { background: #7fd2ec; }
+  .btn.quiet { border: 1px solid var(--line); color: var(--soft); }
+  .btn.quiet:hover { border-color: var(--muted); color: var(--text); }
+  .note { color: var(--muted); font-size: 14px; margin-top: 12px; }
+  .shot { border-radius: 12px; overflow: hidden; border: 1px solid var(--line);
+          box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+  section { padding: 56px 0; }
+  section h2 { font-size: 30px; margin: 0 0 8px; }
+  section p.sub { color: var(--soft); margin: 0 0 32px; max-width: 760px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border-radius: 10px; padding: 22px 22px 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--soft); font-size: 15px; }
+  .card .tag { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+  .pair { display: grid; grid-template-columns: 1.4fr 1fr; gap: 36px; align-items: center; }
+  .pair.flip { grid-template-columns: 1fr 1.4fr; }
+  .pair ul { padding-left: 20px; color: var(--soft); }
+  .pair li { margin: 6px 0; }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+  ol.steps li { counter-increment: s; background: var(--panel); border-radius: 10px; padding: 18px 20px 18px 64px;
+                position: relative; color: var(--soft); }
+  ol.steps li::before { content: counter(s); position: absolute; left: 20px; top: 16px; width: 30px; height: 30px;
+                        border-radius: 50%; background: var(--surface); color: var(--accent); font-weight: 700;
+                        display: grid; place-items: center; }
+  ol.steps b { color: var(--text); }
+  code { background: var(--surface); padding: 2px 6px; border-radius: 4px; font-size: 15px; }
+  .privacy { background: var(--panel); border-left: 3px solid var(--ok); border-radius: 10px; padding: 24px 28px; }
+  footer { border-top: 1px solid var(--surface); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
+  @media (max-width: 820px) {
+    .pair, .pair.flip { grid-template-columns: 1fr; }
+    header.top nav { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <img src="img/icon.png" alt="">
+    <b>Motion Coach</b>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#privacy">Privacy</a>
+      <a href="https://github.com/TheMaich/MotionCoach">Source code</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>A coach that watches you train, through your webcam</h1>
+      <p class="lead">Motion Coach counts your reps, checks your form and tells you what to fix while you move.
+        Dumbbell exercises, yoga, stretching, neck exercises and a posture check, on Windows, in English or Italian.
+        Free and open source.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/TheMaich/MotionCoach/archive/refs/heads/main.zip">Download for Windows</a>
+        <a class="btn quiet" href="#install">How to install</a>
+      </div>
+      <p class="note">Windows 10 or 11, any webcam, Python 3.12 or newer. The video never leaves your PC.</p>
+    </div>
+    <div class="shot"><img src="img/goblet_squat.png" alt="Motion Coach counting goblet squats: the skeleton over the video, the dumbbell drawn in the hands, and the reps panel with a movement chart"></div>
+  </div>
+
+  <section id="features">
+    <h2>What it does</h2>
+    <p class="sub">Stand in front of the webcam and start. The app finds your body, follows it frame by frame and
+      compares what you do with how the exercise should be done.</p>
+    <div class="grid">
+      <div class="card"><h3><span class="tag" style="background:var(--accent)"></span>Counts your reps</h3>
+        <p>A rep counts only when you go far enough. A chart shows every rep of the last 15 seconds against the line you need to reach.</p></div>
+      <div class="card"><h3><span class="tag" style="background:var(--ok)"></span>Checks your form</h3>
+        <p>Chest up, elbow still, legs straight: each check has a target and a live value, and a short cue when something drifts.</p></div>
+      <div class="card"><h3><span class="tag" style="background:var(--info)"></span>Follows your hands and the dumbbell</h3>
+        <p>Steadier wrists and elbows, even over your head, and the dumbbell drawn in your hand. A precise mode uses a larger tracking model.</p></div>
+      <div class="card"><h3><span class="tag" style="background:var(--warn)"></span>Guides you into position</h3>
+        <p>A guide figure shows where to stand and fades away once you are in position. Holds start by themselves.</p></div>
+      <div class="card"><h3><span class="tag" style="background:var(--accent)"></span>Ready-made routines</h3>
+        <p>No equipment, one dumbbell, or yoga. Each routine moves on to the next exercise and switches sides for you.</p></div>
+      <div class="card"><h3><span class="tag" style="background:var(--ok)"></span>Posture check</h3>
+        <p>Six short tests in about three minutes: shoulders, hips, head, balance on one leg and how you stand side on.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="pair">
+      <div class="shot"><img src="img/routine.png" alt="A dumbbell routine: overhead press, step 4 of 8, with the checks for arm, elbow, chest and legs"></div>
+      <div>
+        <h2>Train with one dumbbell</h2>
+        <ul>
+          <li>Goblet squat, Romanian deadlift, overhead press</li>
+          <li>One-arm row and curl, lateral and front raise</li>
+          <li>Asks for the other arm when the first is done</li>
+          <li>Push press with bar speed and the four phases of each rep</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="pair flip">
+      <div>
+        <h2>Yoga, stretching and more</h2>
+        <ul>
+          <li>Yoga poses with a timer that runs faster the steadier you hold</li>
+          <li>Neck and upper back exercises, sitting down</li>
+          <li>Floor exercises: plank, bridge, cobra. Mark the floor once and leave the webcam where it is</li>
+          <li>A football warm-up and a quick morning routine</li>
+        </ul>
+      </div>
+      <div class="shot"><img src="img/routines.png" alt="The routines menu: no equipment, with equipment and yoga"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="pair">
+      <div class="shot"><img src="img/posture.png" alt="The posture check report: six tests and fourteen results"></div>
+      <div>
+        <h2>Check your posture</h2>
+        <p class="sub" style="margin-bottom:0">Stand still, turn round, do five squats, stand on one leg, then side on.
+          You get up to fourteen results in plain words, and the next time you see what changed. It is guidance
+          from a webcam, not a diagnosis.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="pair flip">
+      <div>
+        <h2>Settings</h2>
+        <ul>
+          <li>English or Italian</li>
+          <li>Precise or fast tracking</li>
+          <li>Guide figure, dumbbell drawing, rep chart and sounds on or off</li>
+          <li>A second webcam on the side, also a phone, for a side view</li>
+        </ul>
+      </div>
+      <div class="shot" style="max-width:420px; justify-self:center"><img src="img/settings.png" alt="The settings window"></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p class="sub">About five minutes the first time, with an internet connection. After that Motion Coach works offline.</p>
+    <ol class="steps">
+      <li><b>Install Python</b> 3.12 or newer from <a href="https://www.python.org/downloads/">python.org</a>.
+        Tick "Add python.exe to PATH" during the setup.</li>
+      <li><b>Download Motion Coach</b> with the <a href="https://github.com/TheMaich/MotionCoach/archive/refs/heads/main.zip">ZIP file</a>
+        and extract the folder wherever you like, for example on the Desktop.</li>
+      <li><b>Open <code>Avvia.bat</code></b> ("start" in Italian). The first time it installs the packages and downloads
+        the tracking models from Google's MediaPipe, then opens the app.</li>
+      <li><b>Pick a routine and press Start webcam.</b> Stand 3 or 4 metres away, with your whole body in the picture.
+        Set your height at the bottom for measurements in centimetres.</li>
+    </ol>
+  </section>
+
+  <section id="privacy">
+    <div class="privacy">
+      <h2 style="font-size:24px">Your video stays on your PC</h2>
+      <p style="margin:0; color:var(--soft)">The webcam picture is analysed on your computer and sent nowhere. The app has no
+        account and no analytics. Your workouts and posture checks are saved as small files next to the app, and
+        a video is recorded only when you press Record video.</p>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    Motion Coach is open source under the MIT license. <a href="https://github.com/TheMaich/MotionCoach">Source code on GitHub</a>.
+    Body tracking by <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker">MediaPipe</a>.
+    Not medical advice: if an exercise hurts, stop.
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# tracking models: installa.bat downloads them from Google
+models/
+
+# your own data: recordings, workout diary, posture checks, calibration, error log
+registrazioni/
+*.json
+!docs/**/*.json
+*.npz
+errore.log
+
+# packaged copies and local tools
+da condividere/
+anteprime/
+build/
+dist/
+*.spec
+.claude/
+
+# screenshots written by the tests
+test_*.png
+test_out.png

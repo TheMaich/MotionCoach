@@ -160,6 +160,52 @@ def open_webcam(index, stop=lambda: False, tries=5):
     return None
 
 
+class Tracker(threading.Thread):
+    """Runs the pose tracking on the newest webcam frame, apart from the loop that shows the video.
+    With a slow model the video stays as smooth as the webcam and the skeleton follows a frame or two
+    behind, instead of the whole picture waiting for the tracking. Frames that come while it is busy
+    are skipped: only the newest one is worth tracking."""
+
+    def __init__(self, detect):
+        super().__init__(daemon=True)
+        self.detect = detect
+        self.cond = threading.Condition()
+        self.job = self.out = self.error = None
+        self.stopped = False
+
+    def swap(self, rgb, t, ts, ww, hh):
+        """Hands over the newest frame; returns the newest result not taken yet, or None."""
+        with self.cond:
+            if self.error is not None:
+                raise self.error
+            self.job = (rgb, t, ts, ww, hh)
+            self.cond.notify()
+            out, self.out = self.out, None
+        return out
+
+    def stop(self):
+        with self.cond:
+            self.stopped = True
+            self.cond.notify()
+
+    def run(self):
+        while True:
+            with self.cond:
+                while self.job is None and not self.stopped:
+                    self.cond.wait()
+                if self.stopped:
+                    return
+                (rgb, t, ts, ww, hh), self.job = self.job, None
+            try:
+                res, face = self.detect(rgb, ts)
+            except Exception as e:  # noqa: BLE001 - raised again in the video loop
+                with self.cond:
+                    self.error = e
+                return
+            with self.cond:
+                self.out = (t, ww, hh, res, face)
+
+
 class Worker(QThread):
     frame_ready = Signal(object, object)
     ended = Signal(str)
@@ -279,6 +325,29 @@ class Worker(QThread):
         ghost_a, ghost_t = GHOST_SEEN, None   # how visible the guide figure is: it fades once in position
         writer, pending, rec_t0 = None, [], 0.0
         face_lm = None      # face mesh, loaded only when a neck exercise needs it
+
+        def detect(rgb, ts):
+            """The pose (and the face, for the neck exercises) in one frame."""
+            nonlocal face_lm
+            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
+            res = landmarker.detect_for_video(image, ts)
+            face = None
+            if self.analyzer.needs_face:
+                if face_lm is None:
+                    with open(FACE_MODEL, "rb") as f:
+                        face_lm = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(
+                            base_options=BaseOptions(model_asset_buffer=f.read()),
+                            running_mode=vision.RunningMode.VIDEO, num_faces=1))
+                fr = face_lm.detect_for_video(image, ts)
+                if fr.face_landmarks:
+                    h, w = rgb.shape[:2]
+                    face = np.array([[q.x * w, q.y * h, q.z * w] for q in fr.face_landmarks[0]])
+            return res, face
+
+        tracker = Tracker(detect) if live else None
+        if tracker is not None:
+            tracker.start()
+        st_last = None
         msg = ""
         try:
             while not self._stop:
@@ -331,82 +400,95 @@ class Worker(QThread):
                 if self._snap:
                     self.snapshot, self._snap = frame.copy(), False
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
-                res = landmarker.detect_for_video(image, ts)
                 hh, ww = frame.shape[:2]
-                face = None
-                if self.analyzer.needs_face:
-                    if face_lm is None:
-                        with open(FACE_MODEL, "rb") as f:
-                            face_lm = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(
-                                base_options=BaseOptions(model_asset_buffer=f.read()),
-                                running_mode=vision.RunningMode.VIDEO, num_faces=1))
-                    fr = face_lm.detect_for_video(image, ts)
-                    if fr.face_landmarks:
-                        face = np.array([[q.x * ww, q.y * hh, q.z * ww] for q in fr.face_landmarks[0]])
-                if hasattr(self.analyzer, "set_frame"):
-                    self.analyzer.set_frame(ww, hh)
-                if hasattr(self.analyzer, "set_floor"):
-                    fl = self.floor
-                    self.analyzer.set_floor(((fl[0][0] * ww, fl[0][1] * hh), (fl[1][0] * ww, fl[1][1] * hh))
-                                            if fl else None)
-                if res.pose_landmarks:
-                    lm = res.pose_landmarks[0]
-                    pts = np.array([[p.x * ww, p.y * hh] for p in lm])
-                    vis = np.array([p.visibility or 0.0 for p in lm])
-                    sure_pts, sure_vis = guard(pts, vis, t)
-                    st = self.analyzer.update(sure_pts, sure_vis, t, face)
-                    if self.show_dumbbell and st.get("mode") == "pose" and st.get("tracked") and \
-                            st.get("all") is not None:
-                        db = arti.dumbbell(guard, st["all"], st.get("vis", sure_vis), st.get("ex") or {},
-                                           st.get("side"))
-                        if db is not None:
-                            st = dict(st, dumbbell=db)
-                else:
-                    pts = vis = None
-                    st = self.analyzer.lost(t)
+                if tracker is None:             # a video: every frame tracked, in order
+                    got = (t, ww, hh) + detect(rgb, ts)
+                else:                           # the webcam: the newest frame goes to the tracker
+                    got = tracker.swap(rgb, t, ts, ww, hh)
+                if got is not None:
+                    # the analysis runs on the time of the frame that was tracked
+                    t_frame = t
+                    t, ww, hh, res, face = got
+                    if hasattr(self.analyzer, "set_frame"):
+                        self.analyzer.set_frame(ww, hh)
+                    if hasattr(self.analyzer, "set_floor"):
+                        fl = self.floor
+                        self.analyzer.set_floor(((fl[0][0] * ww, fl[0][1] * hh), (fl[1][0] * ww, fl[1][1] * hh))
+                                                if fl else None)
+                    if res.pose_landmarks:
+                        lm = res.pose_landmarks[0]
+                        pts = np.array([[p.x * ww, p.y * hh] for p in lm])
+                        vis = np.array([p.visibility or 0.0 for p in lm])
+                        sure_pts, sure_vis = guard(pts, vis, t)
+                        st = self.analyzer.update(sure_pts, sure_vis, t, face)
+                        if self.show_dumbbell and st.get("mode") == "pose" and st.get("tracked") and \
+                                st.get("all") is not None:
+                            db = arti.dumbbell(guard, st["all"], st.get("vis", sure_vis), st.get("ex") or {},
+                                               st.get("side"))
+                            if db is not None:
+                                st = dict(st, dumbbell=db)
+                    else:
+                        pts = vis = None
+                        st = self.analyzer.lost(t)
 
-                if live:
-                    st = dict(st)
-                    st["cam1_size"] = (ww, hh)
-                if side is not None:
-                    st = dict(st)
-                    st["cam2"] = self._side_state(side)
-                    if self.side_cal and side.size:
-                        st["cam2"]["calib_ok"] = duecam.fits(self.side_cal, (ww, hh), side.size)
-                    if self._calib_cancel:
-                        collector = side.collector = None
-                        self._calib_cancel = False
-                    if self._calib_req:
-                        self._calib_req = False
-                        if solving is None:
-                            collector = duecam.Collector((ww, hh))
-                            side.collector = collector
-                            shown = None
-                    if collector is not None:
-                        collector.add_main(t, pts, vis)
-                        cs = collector.status(t)
-                        st["calib2"] = dict(cs, phase="raccolta")
-                        if cs["done"]:
-                            side.collector = None
-                            self._calib_out = None
-                            solving = threading.Thread(target=self._solve, daemon=True, args=(
-                                collector, (ww, hh), side.size, self.analyzer.height_cm))
-                            solving.start()
-                            collector = None
-                    elif solving is not None:
-                        if solving.is_alive():
-                            st["calib2"] = dict(phase="calcolo", frac=1.0,
-                                                tip=T("Sto calcolando la calibrazione, ci vuole qualche secondo"))
-                        else:
-                            solving = None
-                            shown = (t + 10.0, self._calib_out or dict(error=T("Calcolo non riuscito")))
-                            st["calib2"] = dict(phase="fatta", result=shown[1], new=True)
-                    elif shown is not None:
-                        if t < shown[0]:
-                            st["calib2"] = dict(phase="fatta", result=shown[1])
-                        else:
-                            shown = None
+                    if live:
+                        st = dict(st)
+                        st["cam1_size"] = (ww, hh)
+                    if side is not None:
+                        st = dict(st)
+                        st["cam2"] = self._side_state(side)
+                        if self.side_cal and side.size:
+                            st["cam2"]["calib_ok"] = duecam.fits(self.side_cal, (ww, hh), side.size)
+                        if self._calib_cancel:
+                            collector = side.collector = None
+                            self._calib_cancel = False
+                        if self._calib_req:
+                            self._calib_req = False
+                            if solving is None:
+                                collector = duecam.Collector((ww, hh))
+                                side.collector = collector
+                                shown = None
+                        if collector is not None:
+                            collector.add_main(t, pts, vis)
+                            cs = collector.status(t)
+                            st["calib2"] = dict(cs, phase="raccolta")
+                            if cs["done"]:
+                                side.collector = None
+                                self._calib_out = None
+                                solving = threading.Thread(target=self._solve, daemon=True, args=(
+                                    collector, (ww, hh), side.size, self.analyzer.height_cm))
+                                solving.start()
+                                collector = None
+                        elif solving is not None:
+                            if solving.is_alive():
+                                st["calib2"] = dict(phase="calcolo", frac=1.0,
+                                                    tip=T("Sto calcolando la calibrazione, ci vuole qualche secondo"))
+                            else:
+                                solving = None
+                                shown = (t + 10.0, self._calib_out or dict(error=T("Calcolo non riuscito")))
+                                st["calib2"] = dict(phase="fatta", result=shown[1], new=True)
+                        elif shown is not None:
+                            if t < shown[0]:
+                                st["calib2"] = dict(phase="fatta", result=shown[1])
+                            else:
+                                shown = None
+
+                    t = t_frame
+                    st_last = st
+                elif st_last is None:
+                    st_last = self.analyzer.lost(t)
+                    st = st_last
+                else:
+                    # the same result on a newer frame: what happens once (an event, a new calibration)
+                    # was already sent with the first one
+                    st = dict(st_last, event=None)
+                    if st.get("calib2"):
+                        st["calib2"] = {k: v for k, v in st["calib2"].items() if k != "new"}
+                    if side is not None:
+                        ok_cal = st_last.get("cam2", {}).get("calib_ok")
+                        st["cam2"] = self._side_state(side)
+                        if ok_cal is not None:
+                            st["cam2"]["calib_ok"] = ok_cal
 
                 if st.get("ghost"):
                     fit = self.fade_guide and (st.get("in_pose") or st.get("completed"))
@@ -425,6 +507,9 @@ class Worker(QThread):
         except Exception as e:  # noqa: BLE001
             msg = T('Errore: {0}').format(e)
         finally:
+            if tracker is not None:
+                tracker.stop()
+                tracker.join(4)
             if side is not None:
                 side.stop()
                 side.join(4)
